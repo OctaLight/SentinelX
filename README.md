@@ -2,12 +2,13 @@
   <img src="assets/logo_banner.png" alt="Decepticon" width="680">
 </div>
 
-# Decepticon — 自主红队 Agent（镜像与中文梳理）
+# SentinelX — Decepticon 自主红队 Agent（镜像与中文梳理）
 
 > 本仓库是 [BitterSecurity/Decepticon](https://github.com/BitterSecurity/Decepticon) 的完整源码镜像，附带中文梳理、内部使用评估与合规清单。上游原始 README 完整保留于 [README_UPSTREAM.md](README_UPSTREAM.md)，镜像范围见 [MIRROR_INFO.md](MIRROR_INFO.md)。
 
 | 项目 | 说明 |
 |---|---|
+| 本仓库 | `OctaLight/SentinelX`（Public） |
 | 上游 | `BitterSecurity/Decepticon` · [官网](https://decepticon.red) · [上游文档](https://docs.decepticon.red) |
 | 性质 | 自主红队攻击 Agent（Autonomous Red Team Agent） |
 | 许可 | Apache-2.0（见 [LICENSE](LICENSE)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)） |

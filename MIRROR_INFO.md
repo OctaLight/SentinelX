@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 镜像仓库 | `OctaLight/Decepticon`（Public） |
+| 镜像仓库 | `OctaLight/SentinelX`（Public） |
 | 上游仓库 | [BitterSecurity/Decepticon](https://github.com/BitterSecurity/Decepticon) |
 | 许可证 | Apache-2.0（保留上游 `LICENSE` 与 `THIRD_PARTY_LICENSES.md`） |
 | 同步范围 | 全部 `refs/heads/*`（207 个分支）与 `refs/tags/*`（101 个标签），含完整提交历史 |
@@ -15,7 +15,7 @@
 
 ```bash
 git clone --mirror https://github.com/BitterSecurity/Decepticon.git
-git -C Decepticon.git push https://github.com/OctaLight/Decepticon.git \
+git -C Decepticon.git push https://github.com/OctaLight/SentinelX.git \
   'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
 ```
 
