@@ -40,9 +40,7 @@ DEFAULT_UPSTREAM = "https://github.com/BitterSecurity/Decepticon.git"
 DEFAULT_REF = "main"
 
 
-def sync_ref(ref: str) -> str:
-    """Remote-tracking ref for the configured upstream branch."""
-    return f"refs/remotes/sentinelx-upstream/{ref}"
+UPSTREAM_HEAD_REF = "refs/sentinelx-mirror/head"
 
 # Local-only files and directories that must never be overwritten by upstream.
 PROTECTED = [
@@ -146,7 +144,7 @@ def ls_remote(upstream: str, ref: str) -> tuple[str, list[str]]:
 
 
 def fetch_ref(upstream: str, ref: str) -> None:
-    git("fetch", "--no-tags", upstream, f"+refs/heads/{ref}:{sync_ref(ref)}")
+    git("fetch", "--no-tags", upstream, f"+refs/heads/{ref}:{UPSTREAM_HEAD_REF}")
     git("fetch", "--tags", upstream, "--no-write-fetch-head")
 
 
@@ -238,7 +236,7 @@ def ensure_clean_worktree() -> bool:
 def sync_upstream(state: dict, upstream: str, ref: str, head: str) -> int:
     if not ensure_clean_worktree():
         return 1
-    target = sync_ref(ref)
+    target = UPSTREAM_HEAD_REF
     backup_dir = git_dir() / "sentinelx-protected-backup"
     backup_protected(backup_dir)
     try:
@@ -273,33 +271,48 @@ def sync_upstream(state: dict, upstream: str, ref: str, head: str) -> int:
     return 0
 
 
+def _chunks(items: list[str], size: int = 50):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+
+
 def push_to_origin(upstream: str, all_refs: bool = False) -> None:
-    """Push current branch and tags; optionally mirror all upstream branches."""
+    """Push current branch and tags; optionally mirror all upstream branches.
+
+    Upstream branches are fetched into flat SHA-named refs before pushing so
+    names like ``release`` and ``release/2.2.x`` cannot collide as a local
+    file/directory under refs/remotes/.
+    """
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     spec = f"HEAD:refs/heads/{branch}"
     extra: list[str] = []
-    if all_refs or os.environ.get("SENTINELX_SYNC_ALL_REFS") == "1":
-        git("fetch", "--no-tags", upstream, "+refs/heads/*:refs/remotes/sentinelx-upstream/*")
+    temp_refs: list[str] = []
+    try:
+        if all_refs or os.environ.get("SENTINELX_SYNC_ALL_REFS") == "1":
+            pairs: list[tuple[str, str]] = []
+            for line in git("ls-remote", "--heads", upstream).splitlines():
+                sha, name = line.split("\t", 1)
+                if name.startswith("refs/heads/"):
+                    pairs.append((sha, name[len("refs/heads/"):]))
+            for batch in _chunks([f"+refs/heads/{name}:refs/sentinelx-mirror/{sha}" for sha, name in pairs]):
+                git("fetch", "--no-tags", upstream, *batch)
+            temp_refs = [f"refs/sentinelx-mirror/{sha}" for sha, _ in pairs]
+            extra = [
+                f"+refs/sentinelx-mirror/{sha}:refs/heads/{name}"
+                for sha, name in pairs
+                if name != branch
+            ]
+            print(f"[SentinelX] 镜像全量分支：{len(extra)} 个其他分支")
         git("fetch", "--tags", upstream, "--no-write-fetch-head")
-        names = git("for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/sentinelx-upstream").splitlines()
-        extra = [
-            f"+refs/remotes/sentinelx-upstream/{name}:refs/heads/{name}"
-            for name in names
-            if name and name != branch
-        ]
-        print(f"[SentinelX] 镜像全量分支：{len(extra)} 个其他分支")
-    tags = "refs/tags/*:refs/tags/*"
-    # Batch refspecs to stay safely below Windows command-line limits.
-    batch: list[str] = []
-    for item in [spec, tags, *extra]:
-        batch.append(item)
-        if len(batch) >= 50:
+        # Batch refspecs to stay safely below Windows command-line limits.
+        batch_specs = [spec, "refs/tags/*:refs/tags/*", *extra]
+        for batch in _chunks(batch_specs):
             git("push", "origin", *batch)
-            batch = []
-    if batch:
-        git("push", "origin", *batch)
-    print(f"[SentinelX] 已推送到 origin/{branch} 及标签"
-          + (f" 与 {len(extra)} 个上游分支" if extra else ""))
+        print(f"[SentinelX] 已推送到 origin/{branch} 及标签"
+              + (f" 与 {len(extra)} 个上游分支" if extra else ""))
+    finally:
+        for ref in temp_refs:
+            run(["git", "update-ref", "-d", ref], check=False)
 
 
 def main() -> int:
@@ -351,7 +364,7 @@ def main() -> int:
 
     local_tags_before_fetch = set(git("tag", "-l").splitlines())
     fetch_ref(upstream, ref)
-    commit_count, changed_files, top_paths = delta_summary(sync_ref(ref))
+    commit_count, changed_files, top_paths = delta_summary(UPSTREAM_HEAD_REF)
     known_tags = set(state.get("known_tags") or local_tags_before_fetch)
     new_tags = [t for t in tags if t not in known_tags]
 
