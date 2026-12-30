@@ -17,7 +17,7 @@ dated version section and add a comparison link.
 
 ## [Unreleased]
 
-- Proposed opt-in Rust enforcement of host-owned RoE bytes and HITL approval paths, with fail-closed mismatches; default Compose provisioning and historical Work recovery remain separate gates ([PR #2140](https://github.com/BitterSecurity/Decepticon/pull/2140); [issues #2115](https://github.com/BitterSecurity/Decepticon/issues/2115), [#2044](https://github.com/BitterSecurity/Decepticon/issues/2044)).
+- Proposed opt-in Rust enforcement of host-owned RoE bytes and HITL approval paths, including MCP refusal of unapproved or mismatched scope, with fail-closed mismatches; default Compose provisioning and historical Work recovery remain separate gates ([PR #2140](https://github.com/BitterSecurity/Decepticon/pull/2140); [issues #2115](https://github.com/BitterSecurity/Decepticon/issues/2115), [#2044](https://github.com/BitterSecurity/Decepticon/issues/2044)).
 - Changelog sync review for the merged release image listing correction ([PR #2195](https://github.com/BitterSecurity/Decepticon/pull/2195)).
 - Merged correction of the release workflow image list to name Quantum Agent instead of LangGraph ([PR #2194](https://github.com/BitterSecurity/Decepticon/pull/2194)).
 - Changelog sync review for the merged v2 journal key precheck ([PR #2192](https://github.com/BitterSecurity/Decepticon/pull/2192)).
