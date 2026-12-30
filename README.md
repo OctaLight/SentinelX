@@ -63,13 +63,14 @@
 启动入口会先检查 `BitterSecurity/Decepticon` 的 `main` 分支与标签，列出新提交数及涉及的能力目录，然后询问是否结合上游能力同步更新；选择同步时会自动保留本地中文文档与启动工具，并把上游最新 README 写入 `README_UPSTREAM.md`。
 
 ```bash
-bash scripts/start.sh                 # 启动并检查上游，有更新时交互询问
-bash scripts/start.sh --sync          # 强制检查并询问同步
-python scripts/sentinelx_startup.py --check   # 仅检查，不提示同步
-python scripts/sentinelx_startup.py --sync -y # 非交互确认同步
+bash scripts/start.sh                        # 启动并检查上游，有更新时交互询问
+bash scripts/start.sh --sync                 # 强制检查并询问同步
+python scripts/sentinelx_startup.py --check        # 仅检查，不提示同步
+python scripts/sentinelx_startup.py --sync -y --push # 非交互同步并推送当前分支与标签
+python scripts/sentinelx_startup.py --sync-refs     # 镜像上游全部分支与标签（不含本仓库 main）
 ```
 
-Windows 对应 `scripts\start.cmd`。常用环境变量：`SENTINELX_NO_CHECK=1` 跳过检查，`SENTINELX_CHECK_INTERVAL`（小时，默认 24），`SENTINELX_AUTO_SYNC=1` 自动同步，`SENTINELX_AUTO_PUSH=1` 同步后推送，`SENTINELX_START_CMD` 自定义后续启动命令。
+同步前要求工作区干净；Windows 对应 `scripts\start.cmd`。常用环境变量：`SENTINELX_NO_CHECK=1` 跳过检查，`SENTINELX_CHECK_INTERVAL`（小时，默认 24），`SENTINELX_AUTO_SYNC=1` 自动同步，`SENTINELX_AUTO_PUSH=1` 同步后推送，`SENTINELX_SYNC_ALL_REFS=1` 镜像全量分支，`SENTINELX_START_CMD` 自定义后续启动命令。
 
 仓库另含定时工作流 `.github/workflows/sentinelx-upstream-check.yml`：每日检查并在有更新时创建待同步 Issue，也可手动触发 `sync-pr` 生成同步 PR 由维护者决定是否合并。
 

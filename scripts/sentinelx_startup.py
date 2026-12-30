@@ -11,6 +11,7 @@ Usage:
     python scripts/sentinelx_startup.py --check      # force a fresh check, never sync
     python scripts/sentinelx_startup.py --sync       # check and prompt for sync
     python scripts/sentinelx_startup.py --sync -y    # non-interactive sync
+    python scripts/sentinelx_startup.py --sync-refs   # also mirror all upstream branches/tags
     python scripts/sentinelx_startup.py --status     # print cached state only
 
 Environment variables:
@@ -19,7 +20,8 @@ Environment variables:
     SENTINELX_CHECK_INTERVAL  hours between remote checks (default: 24, 0 = always)
     SENTINELX_NO_CHECK        1 = skip startup check entirely
     SENTINELX_AUTO_SYNC       1 = sync automatically when updates exist (no prompt)
-    SENTINELX_AUTO_PUSH       1 = push synced commit to origin after merge
+    SENTINELX_AUTO_PUSH       1 = push synced commit and tags to origin after merge
+    SENTINELX_SYNC_ALL_REFS   1 = also mirror all upstream branches/tags to origin
 """
 
 from __future__ import annotations
@@ -36,7 +38,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_UPSTREAM = "https://github.com/BitterSecurity/Decepticon.git"
 DEFAULT_REF = "main"
-SYNC_REF = "refs/remotes/sentinelx-upstream/main"
+
+
+def sync_ref(ref: str) -> str:
+    """Remote-tracking ref for the configured upstream branch."""
+    return f"refs/remotes/sentinelx-upstream/{ref}"
 
 # Local-only files and directories that must never be overwritten by upstream.
 PROTECTED = [
@@ -140,7 +146,7 @@ def ls_remote(upstream: str, ref: str) -> tuple[str, list[str]]:
 
 
 def fetch_ref(upstream: str, ref: str) -> None:
-    git("fetch", "--no-tags", upstream, f"+refs/heads/{ref}:{SYNC_REF}")
+    git("fetch", "--no-tags", upstream, f"+refs/heads/{ref}:{sync_ref(ref)}")
     git("fetch", "--tags", upstream, "--no-write-fetch-head")
 
 
@@ -214,12 +220,30 @@ def restore_protected(backup_dir: Path) -> None:
             shutil.copy2(src, dst)
 
 
+def ensure_clean_worktree() -> bool:
+    """Refuse to merge into a dirty tree or an in-progress merge/rebase."""
+    gd = git_dir()
+    for marker in ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"):
+        if (gd / marker).exists():
+            print(f"  工作区存在未完成的 Git 操作（{marker}），已拒绝同步。", file=sys.stderr)
+            return False
+    dirty = git("status", "--porcelain")
+    if dirty:
+        print("  工作区有未提交改动，已拒绝同步以免混入合并提交：", file=sys.stderr)
+        print("\n".join(dirty.splitlines()[:10]), file=sys.stderr)
+        return False
+    return True
+
+
 def sync_upstream(state: dict, upstream: str, ref: str, head: str) -> int:
+    if not ensure_clean_worktree():
+        return 1
+    target = sync_ref(ref)
     backup_dir = git_dir() / "sentinelx-protected-backup"
     backup_protected(backup_dir)
     try:
         print("  合并上游提交（保留本地梳理文档与启动工具）...")
-        git("merge", "--no-edit", "-X", "ours", SYNC_REF)
+        git("merge", "--no-edit", "-X", "ours", target)
     except subprocess.CalledProcessError as exc:
         run(["git", "merge", "--abort"], check=False)
         restore_protected(backup_dir)
@@ -229,7 +253,7 @@ def sync_upstream(state: dict, upstream: str, ref: str, head: str) -> int:
 
     restore_protected(backup_dir)
     # Keep upstream's current README as the full-fidelity reference copy.
-    upstream_readme = run(["git", "show", f"{SYNC_REF}:README.md"], check=False)
+    upstream_readme = run(["git", "show", f"{target}:README.md"], check=False)
     if upstream_readme.returncode == 0:
         (ROOT / "README_UPSTREAM.md").write_text(upstream_readme.stdout, encoding="utf-8")
 
@@ -249,13 +273,43 @@ def sync_upstream(state: dict, upstream: str, ref: str, head: str) -> int:
     return 0
 
 
+def push_to_origin(upstream: str, all_refs: bool = False) -> None:
+    """Push current branch and tags; optionally mirror all upstream branches."""
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")
+    spec = f"HEAD:refs/heads/{branch}"
+    extra: list[str] = []
+    if all_refs or os.environ.get("SENTINELX_SYNC_ALL_REFS") == "1":
+        git("fetch", "--no-tags", upstream, "+refs/heads/*:refs/remotes/sentinelx-upstream/*")
+        git("fetch", "--tags", upstream, "--no-write-fetch-head")
+        names = git("for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/sentinelx-upstream").splitlines()
+        extra = [
+            f"+refs/remotes/sentinelx-upstream/{name}:refs/heads/{name}"
+            for name in names
+            if name and name != branch
+        ]
+        print(f"[SentinelX] 镜像全量分支：{len(extra)} 个其他分支")
+    tags = "refs/tags/*:refs/tags/*"
+    # Batch refspecs to stay safely below Windows command-line limits.
+    batch: list[str] = []
+    for item in [spec, tags, *extra]:
+        batch.append(item)
+        if len(batch) >= 50:
+            git("push", "origin", *batch)
+            batch = []
+    if batch:
+        git("push", "origin", *batch)
+    print(f"[SentinelX] 已推送到 origin/{branch} 及标签"
+          + (f" 与 {len(extra)} 个上游分支" if extra else ""))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="SentinelX 上游更新检查与同步")
     parser.add_argument("--check", action="store_true", help="强制检查上游但不提示同步")
     parser.add_argument("--sync", action="store_true", help="检查并提示是否同步上游")
     parser.add_argument("-y", "--yes", action="store_true", help="非交互确认同步（需配合 --sync）")
     parser.add_argument("--status", action="store_true", help="仅显示本地缓存状态")
-    parser.add_argument("--push", action="store_true", help="同步后推送到 origin 当前分支")
+    parser.add_argument("--push", action="store_true", help="同步后推送当前分支与标签到 origin")
+    parser.add_argument("--sync-refs", action="store_true", help="镜像上游全部分支与标签到 origin（不含本仓库 main）")
     args = parser.parse_args()
 
     upstream = os.environ.get("SENTINELX_UPSTREAM", DEFAULT_UPSTREAM)
@@ -265,6 +319,10 @@ def main() -> int:
 
     if args.status:
         print(json.dumps(state, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.sync_refs:
+        push_to_origin(upstream, all_refs=True)
         return 0
 
     if os.environ.get("SENTINELX_NO_CHECK") == "1":
@@ -293,7 +351,7 @@ def main() -> int:
 
     local_tags_before_fetch = set(git("tag", "-l").splitlines())
     fetch_ref(upstream, ref)
-    commit_count, changed_files, top_paths = delta_summary(SYNC_REF)
+    commit_count, changed_files, top_paths = delta_summary(sync_ref(ref))
     known_tags = set(state.get("known_tags") or local_tags_before_fetch)
     new_tags = [t for t in tags if t not in known_tags]
 
@@ -333,9 +391,7 @@ def main() -> int:
 
     rc = sync_upstream(state, upstream, ref, head)
     if rc == 0 and (args.push or os.environ.get("SENTINELX_AUTO_PUSH") == "1"):
-        branch = git("rev-parse", "--abbrev-ref", "HEAD")
-        git("push", "origin", f"HEAD:refs/heads/{branch}")
-        print(f"[SentinelX] 已推送到 origin/{branch}")
+        push_to_origin(upstream)
     return rc
 
 
