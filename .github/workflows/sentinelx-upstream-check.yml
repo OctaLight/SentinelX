@@ -39,7 +39,9 @@ jobs:
           git fetch --tags "$UPSTREAM" --no-write-fetch-head
           COUNT=$(git rev-list --count HEAD..refs/remotes/sentinelx-upstream/main)
           HEAD_SHA=$(git rev-parse --short refs/remotes/sentinelx-upstream/main)
-          CHANGED=$(git diff --name-only HEAD refs/remotes/sentinelx-upstream/main | head -30)
+          CHANGED_FILE="${RUNNER_TEMP:-/tmp}/sentinelx-changed-files.txt"
+          git diff --name-only HEAD refs/remotes/sentinelx-upstream/main > "$CHANGED_FILE"
+          CHANGED=$(sed -n '1,30p' "$CHANGED_FILE")
           echo "count=$COUNT" >> "$GITHUB_OUTPUT"
           echo "head=$HEAD_SHA" >> "$GITHUB_OUTPUT"
           {
@@ -48,7 +50,9 @@ jobs:
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
           echo "上游新提交数: $COUNT (HEAD $HEAD_SHA)" >> "$GITHUB_STEP_SUMMARY"
-          [ "$COUNT" -gt 0 ] && echo "$CHANGED" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$COUNT" -gt 0 ]; then
+            echo "$CHANGED" >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - name: Open or update tracking issue
