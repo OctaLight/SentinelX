@@ -145,7 +145,7 @@ def ls_remote(upstream: str, ref: str) -> tuple[str, list[str]]:
 
 def fetch_ref(upstream: str, ref: str) -> None:
     git("fetch", "--no-tags", upstream, f"+refs/heads/{ref}:{UPSTREAM_HEAD_REF}")
-    git("fetch", "--tags", upstream, "--no-write-fetch-head")
+    git("fetch", "--tags", "--force", upstream, "--no-write-fetch-head")
 
 
 def is_protected(path: str) -> bool:
@@ -303,7 +303,7 @@ def push_to_origin(upstream: str, all_refs: bool = False) -> None:
                 if name != branch
             ]
             print(f"[SentinelX] 镜像全量分支：{len(extra)} 个其他分支")
-        git("fetch", "--tags", upstream, "--no-write-fetch-head")
+        git("fetch", "--tags", "--force", upstream, "--no-write-fetch-head")
         # Batch refspecs to stay safely below Windows command-line limits.
         batch_specs = [spec, "refs/tags/*:refs/tags/*", *extra]
         for batch in _chunks(batch_specs):
