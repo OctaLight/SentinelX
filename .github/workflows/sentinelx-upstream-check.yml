@@ -1,0 +1,115 @@
+name: SentinelX Upstream Check
+
+# 每日检查上游 BitterSecurity/Decepticon 是否有新提交/新标签。
+# 有更新时创建或更新待同步 Issue；手动触发可选择生成同步 PR，由维护者决定是否合并。
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '检查方式'
+        type: choice
+        default: check
+        options:
+          - check
+          - sync-pr
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  upstream-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compare with upstream
+        id: diff
+        env:
+          UPSTREAM: https://github.com/BitterSecurity/Decepticon.git
+          MODE: ${{ inputs.mode || 'check' }}
+        run: |
+          git fetch --no-tags "$UPSTREAM" +refs/heads/main:refs/remotes/sentinelx-upstream/main
+          git fetch --tags "$UPSTREAM" --no-write-fetch-head
+          COUNT=$(git rev-list --count HEAD..refs/remotes/sentinelx-upstream/main)
+          HEAD_SHA=$(git rev-parse --short refs/remotes/sentinelx-upstream/main)
+          CHANGED=$(git diff --name-only HEAD refs/remotes/sentinelx-upstream/main | head -30)
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          echo "head=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo 'changed<<EOF'
+            echo "$CHANGED"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+          echo "上游新提交数: $COUNT (HEAD $HEAD_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$COUNT" -gt 0 ] && echo "$CHANGED" >> "$GITHUB_STEP_SUMMARY"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update tracking issue
+        if: steps.diff.outputs.count != '0' && steps.diff.outputs.mode == 'check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNT: ${{ steps.diff.outputs.count }}
+          HEAD_SHA: ${{ steps.diff.outputs.head }}
+          CHANGED: ${{ steps.diff.outputs.changed }}
+        run: |
+          TITLE='[SentinelX] 上游更新待同步'
+          BODY=$(cat <<EOF
+          上游 \`BitterSecurity/Decepticon\` 有 **$COUNT** 个新提交（HEAD \`$HEAD_SHA\`）。
+
+          变更文件（前 30 项）：
+          \`\`\`text
+          $CHANGED
+          \`\`\`
+
+          本地启动时会提示是否同步；也可在 Actions 中手动运行 **SentinelX Upstream Check** 并选择 \`sync-pr\` 生成同步 PR，由维护者决定是否合并。
+          EOF
+          )
+          ISSUE=$(gh issue list --label upstream-sync --state open --json number --jq '.[0].number // empty')
+          if [ -n "$ISSUE" ]; then
+            gh issue edit "$ISSUE" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY" --label upstream-sync || \
+              gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      - name: Create sync PR
+        if: steps.diff.outputs.count != '0' && steps.diff.outputs.mode == 'sync-pr'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNT: ${{ steps.diff.outputs.count }}
+          HEAD_SHA: ${{ steps.diff.outputs.head }}
+        run: |
+          BRANCH="sentinelx/upstream-sync-$(date +%Y%m%d)"
+          git checkout -b "$BRANCH"
+          PROTECTED=(
+            README.md README_UPSTREAM.md MIRROR_INFO.md REVIEW_ZH.md docs/review
+            scripts/sentinelx_startup.py scripts/start.sh scripts/start.cmd
+            .github/workflows/sentinelx-upstream-check.yml
+          )
+          mkdir -p /tmp/sentinelx-protected
+          for p in "${PROTECTED[@]}"; do
+            [ -e "$p" ] || continue
+            mkdir -p "/tmp/sentinelx-protected/$(dirname "$p")"
+            cp -a "$p" "/tmp/sentinelx-protected/$p"
+          done
+          git merge --no-edit -X ours refs/remotes/sentinelx-upstream/main
+          for p in "${PROTECTED[@]}"; do
+            [ -e "/tmp/sentinelx-protected/$p" ] || continue
+            rm -rf "$p"
+            cp -a "/tmp/sentinelx-protected/$p" "$p"
+          done
+          git show refs/remotes/sentinelx-upstream/main:README.md > README_UPSTREAM.md
+          git add -A
+          git commit --amend --no-edit || true
+          git push origin "HEAD:refs/heads/$BRANCH"
+          gh pr create \
+            --title "chore(upstream): sync ${COUNT} commits from BitterSecurity/Decepticon (${HEAD_SHA})" \
+            --body "自动合并上游 $COUNT 个提交，本地中文梳理文档与启动工具已保留；上游 README 更新至 README_UPSTREAM.md。请复核后决定是否合并。" \
+            --base main --head "$BRANCH"
