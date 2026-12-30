@@ -1,7 +1,7 @@
 # Decepticon 中文梳理与内部使用评估
 
 > 本仓库是 [BitterSecurity/Decepticon](https://github.com/BitterSecurity/Decepticon) 的完整源码镜像（保留全部分支与标签），并附加中文梳理与评估文档。
-> 上游原始 README 与文档均保持原样，未做改写。镜像说明见 [MIRROR_INFO.md](MIRROR_INFO.md)。
+> 上游源码与文档均保持原样；原始 README 完整保留为 [README_UPSTREAM.md](README_UPSTREAM.md)，根目录 `README.md` 为本镜像的规范化中文说明与导航。镜像说明见 [MIRROR_INFO.md](MIRROR_INFO.md)。
 > 梳理日期：2026-12-30 · 对应上游 `main` 与最新正式版 `v2.2.2`。
 
 ---

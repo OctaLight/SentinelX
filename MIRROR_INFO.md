@@ -7,8 +7,8 @@
 | 许可证 | Apache-2.0（保留上游 `LICENSE` 与 `THIRD_PARTY_LICENSES.md`） |
 | 同步范围 | 全部 `refs/heads/*`（207 个分支）与 `refs/tags/*`（101 个标签），含完整提交历史 |
 | 不包含 | `refs/pull/*`（GitHub 不允许通过 push 写入隐藏引用） |
-| 附加内容 | `REVIEW_ZH.md`、`MIRROR_INFO.md`、`docs/review/*` — 中文梳理与评估文档 |
-| 上游内容 | 未作任何修改，包括 `README.md` 与 `docs/` 原文 |
+| 附加内容 | 规范化中文 `README.md`、`REVIEW_ZH.md`、`MIRROR_INFO.md`、`docs/review/*` — 梳理与评估文档 |
+| 上游内容 | 源码与 `docs/` 原文未作任何修改；原始 `README.md` 完整保留为 `README_UPSTREAM.md` |
 | 首次同步 | 2026-12-30（上游 `main` 提交 `0fc3de26` 之后，最新发布 `v2.2.2`） |
 
 ## 同步方式
